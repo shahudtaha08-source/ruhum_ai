@@ -5,15 +5,7 @@ Short-term (last 10 chats) + Long-term (user facts) memory stored in local JSON.
 
 import os, json, re
 from datetime import datetime
-
-BASE_DIR    = os.path.dirname(os.path.abspath(__file__))
-MEMORY_DIR  = os.path.join(BASE_DIR, "memory")
-
-CHAT_FILE   = os.path.join(MEMORY_DIR, "chat_memory.json")
-ASST_FILE   = os.path.join(MEMORY_DIR, "assistant_memory.json")
-KNOW_FILE   = os.path.join(MEMORY_DIR, "knowledge_memory.json")
-
-SHORT_TERM_LIMIT = 10
+from config.settings import SHORT_TERM_LIMIT, SUMMARY_TRIGGER_THRESHOLD
 
 
 def _load(path: str) -> dict | list:
@@ -41,6 +33,11 @@ class MemoryManager:
         history = history[-SHORT_TERM_LIMIT:]   # keep only last 10
         _save(CHAT_FILE, history)
 
+        # Classify and store categorized memories
+        classification = self.classify_memory(user_msg, ai_reply)
+        if classification:
+            self._store_classified_memories(classification)
+
     def get_recent_conversations(self) -> list:
         return _load(CHAT_FILE)
 
@@ -48,13 +45,36 @@ class MemoryManager:
         _save(CHAT_FILE, [])
 
     def format_history_for_prompt(self) -> str:
+        """Smart history formatting with summarization for scalability."""
         history = self.get_recent_conversations()
         if not history:
             return ""
-        lines = []
-        for h in history[-5:]:          # use last 5 for context
+
+        # If history is small, use recent messages directly
+        if len(history) <= 5:
+            lines = []
+            for h in history:
+                lines.append(f"User: {h['user']}")
+                lines.append(f"AI:   {h['ai']}")
+            return "\n".join(lines)
+
+        # For larger history, use summaries + recent messages
+        summaries = self.get_summaries()
+        recent_count = 3  # keep last 3 messages fresh
+        summary_text = ""
+
+        if summaries:
+            # Use the most recent summary
+            latest_summary = summaries[-1]
+            summary_text = f"Previous conversation summary: {latest_summary['summary']}\n\n"
+
+        # Add recent messages
+        recent = history[-recent_count:]
+        lines = [summary_text] if summary_text else []
+        for h in recent:
             lines.append(f"User: {h['user']}")
             lines.append(f"AI:   {h['ai']}")
+
         return "\n".join(lines)
 
     # ── long-term ─────────────────────────────────────────────────────────────
@@ -95,6 +115,116 @@ class MemoryManager:
         if m:
             self.set_long_term("goal", m.group(1).strip())
 
+    def classify_memory(self, message: str, ai_response: str) -> dict:
+        """Classify conversation content into memory categories.
+
+        Returns a dict with categories and their content.
+        Categories: identity, preferences, tasks, knowledge, emotional
+        """
+        classification = {
+            "identity": [],
+            "preferences": [],
+            "tasks": [],
+            "knowledge": [],
+            "emotional": []
+        }
+
+        msg_lower = message.lower()
+        response_lower = ai_response.lower()
+
+        # Identity: name, age, background, personal facts
+        identity_keywords = ["my name", "i am", "i'm", "i was born", "i live", "i work"]
+        if any(kw in msg_lower for kw in identity_keywords):
+            classification["identity"].append(message)
+
+        # Preferences: likes, dislikes, favorites
+        preference_keywords = ["i like", "i love", "i hate", "i prefer", "my favorite", "i enjoy"]
+        if any(kw in msg_lower for kw in preference_keywords):
+            classification["preferences"].append(message)
+
+        # Tasks: todos, reminders, schedules
+        task_keywords = ["remind me", "schedule", "todo", "task", "plan", "deadline", "meeting"]
+        if any(kw in msg_lower for kw in task_keywords):
+            classification["tasks"].append(message)
+
+        # Knowledge: factual information, explanations
+        knowledge_indicators = ["what is", "how does", "explain", "tell me about", "fact"]
+        if any(kw in msg_lower for kw in knowledge_indicators):
+            classification["knowledge"].append(f"Q: {message}\nA: {ai_response}")
+
+        # Emotional: feelings, mood, support needed
+        emotional_keywords = ["i feel", "i'm feeling", "sad", "happy", "worried", "excited", "stressed"]
+        if any(kw in msg_lower for kw in emotional_keywords):
+            classification["emotional"].append(message)
+
+        return {k: v for k, v in classification.items() if v}  # Remove empty categories
+
+    def _store_classified_memories(self, classification: dict):
+        """Store classified memories in appropriate files."""
+        for category, items in classification.items():
+            if category == "identity":
+                # Store in assistant memory
+                data = self.get_long_term()
+                for item in items:
+                    # Extract key facts and store them
+                    if "name" in item.lower():
+                        m = re.search(r"my name is ([A-Za-z]+)", item, re.IGNORECASE)
+                        if m and not data.get("name"):
+                            data["name"] = m.group(1)
+                    elif "age" in item.lower():
+                        m = re.search(r"i(?:'m| am) (\d{1,3}) years? old", item, re.IGNORECASE)
+                        if m and not data.get("age"):
+                            data["age"] = int(m.group(1))
+                if data != self.get_long_term():
+                    _save(ASST_FILE, data)
+
+            elif category == "preferences":
+                # Store preferences in assistant memory
+                data = self.get_long_term()
+                preferences = data.get("preferences", [])
+                for item in items:
+                    if item not in preferences:
+                        preferences.append(item)
+                if preferences:
+                    data["preferences"] = preferences
+                    _save(ASST_FILE, data)
+
+            elif category == "tasks":
+                # Store tasks in a separate tasks file
+                tasks_data = _load(TASKS_FILE) or []
+                for item in items:
+                    task_entry = {
+                        "content": item,
+                        "timestamp": datetime.now().isoformat(),
+                        "completed": False
+                    }
+                    tasks_data.append(task_entry)
+                _save(TASKS_FILE, tasks_data)
+
+            elif category == "knowledge":
+                # Store knowledge in knowledge file
+                knowledge_data = self.get_knowledge()
+                for item in items:
+                    # Use a simple hash of the question as key
+                    key = f"qa_{hash(item) % 10000}"
+                    if key not in knowledge_data:
+                        knowledge_data[key] = {
+                            "content": item,
+                            "saved_at": datetime.now().isoformat()
+                        }
+                _save(KNOW_FILE, knowledge_data)
+
+            elif category == "emotional":
+                # Store emotional context in assistant memory
+                data = self.get_long_term()
+                emotional_notes = data.get("emotional_notes", [])
+                for item in items:
+                    if item not in emotional_notes:
+                        emotional_notes.append(item)
+                if emotional_notes:
+                    data["emotional_notes"] = emotional_notes
+                    _save(ASST_FILE, data)
+
     # ── knowledge base ────────────────────────────────────────────────────────
     def get_knowledge(self) -> dict:
         return _load(KNOW_FILE) or {}
@@ -103,3 +233,84 @@ class MemoryManager:
         data = self.get_knowledge()
         data[key] = {"content": value, "saved_at": datetime.now().isoformat()}
         _save(KNOW_FILE, data)
+
+    # ── conversation summarization ────────────────────────────────────────────
+    def get_summaries(self) -> list:
+        data = _load(SUMMARIES_FILE) or {}
+        return data.get("conversation_summaries", [])
+
+    def add_summary(self, summary_text: str, period: str):
+        data = _load(SUMMARIES_FILE) or {"conversation_summaries": []}
+        summary_id = f"summary_{len(data['conversation_summaries']) + 1:03d}"
+        summary_entry = {
+            "id": summary_id,
+            "period": period,
+            "summary": summary_text,
+            "created_at": datetime.now().isoformat()
+        }
+        data["conversation_summaries"].append(summary_entry)
+        data["last_summarized_index"] = len(self.get_recent_conversations()) - 1
+        _save(SUMMARIES_FILE, data)
+
+    def should_summarize(self) -> bool:
+        """Check if we should create a summary (when history exceeds threshold)."""
+        history = self.get_recent_conversations()
+        return len(history) > SUMMARY_TRIGGER_THRESHOLD
+
+    def summarize_old_conversations(self, brain):
+        """Create a lightweight summary of older conversations using the model."""
+        if not self.should_summarize():
+            return
+
+        history = self.get_recent_conversations()
+        data = _load(SUMMARIES_FILE) or {"conversation_summaries": []}
+        last_summarized = data.get("last_summarized_index", 0)
+
+        # Summarize conversations from last_summarized to current - 5
+        to_summarize = history[last_summarized:len(history)-5]
+        if not to_summarize:
+            return
+
+        # Build summary prompt
+        conversation_text = "\n".join([
+            f"User: {h['user']}\nAI: {h['ai']}"
+            for h in to_summarize
+        ])
+
+        summary_prompt = (
+            "Summarize the following conversation in 2-3 sentences, "
+            "focusing on key topics, user preferences, and important context. "
+            "Keep it concise and useful for future conversations.\n\n"
+            f"Conversation:\n{conversation_text}\n\nSummary:"
+        )
+
+        system_prompt = (
+            "You are a conversation summarizer. Create brief, accurate summaries "
+            "that capture the essence of user interactions."
+        )
+
+        try:
+            summary = brain.think(summary_prompt, system_prompt)
+            # Clean up summary (remove extra whitespace)
+            summary = " ".join(summary.split())
+
+            # Determine period
+            if to_summarize:
+                start_date = to_summarize[0]['timestamp'][:10]
+                end_date = to_summarize[-1]['timestamp'][:10]
+                period = f"{start_date} to {end_date}" if start_date != end_date else start_date
+            else:
+                period = "unknown"
+
+            self.add_summary(summary, period)
+        except Exception:
+            # If summarization fails, skip it to avoid breaking the system
+            pass
+
+# ── file paths ───────────────────────────────────────────────────────────────
+MEMORY_DIR = os.path.join(os.path.dirname(__file__), "memory")
+CHAT_FILE = os.path.join(MEMORY_DIR, "chat_memory.json")
+ASST_FILE = os.path.join(MEMORY_DIR, "assistant_memory.json")
+KNOW_FILE = os.path.join(MEMORY_DIR, "knowledge_memory.json")
+TASKS_FILE = os.path.join(MEMORY_DIR, "tasks.json")
+SUMMARIES_FILE = os.path.join(MEMORY_DIR, "summaries.json")

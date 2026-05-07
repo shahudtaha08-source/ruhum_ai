@@ -6,6 +6,9 @@ Main assistant logic: builds contextual prompts and returns AI replies.
 from brain import Brain
 from memory import MemoryManager
 from emotion import EmotionDetector
+from core.state_manager import StateManager
+import time
+from logger import logger
 
 
 SYSTEM_BASE = """You are Ruhum AI, a personal offline assistant.
@@ -20,38 +23,94 @@ class Assistant:
         self.brain   = brain
         self.memory  = memory
         self.emotion = emotion
+        self.state_manager = StateManager()
 
     def respond(self, message: str, context: dict) -> str:
+        start_time = time.time()
+
         emotion     = self.emotion.detect(message)
         style_hint  = self.emotion.get_style_hint(emotion)
         user_data   = self.memory.get_long_term()
         history     = self.memory.format_history_for_prompt()
 
-        # ── build system prompt ───────────────────────────────────────────────
-        system_parts = [SYSTEM_BASE, f"\nTone guidance: {style_hint}"]
+        # Infer and update conversational state
+        inferred_state = self.state_manager.infer_state_from_message(message)
+        if inferred_state != self.state_manager.get_state():
+            self.state_manager.set_state(inferred_state)
+        current_state = self.state_manager.get_state()
 
+        # ── build optimized system prompt ─────────────────────────────────────
+        system_parts = [SYSTEM_BASE]
+
+        # Add state-aware guidance
+        state_guidance = self._get_state_guidance(current_state)
+        if state_guidance:
+            system_parts.append(state_guidance)
+
+        # Add tone guidance only if different from neutral
+        if style_hint and "neutral" not in style_hint.lower():
+            system_parts.append(f"Tone: {style_hint}")
+
+        # Deduplicate and format user data
+        user_facts = []
         if user_data.get("name"):
-            system_parts.append(f"The user's name is {user_data['name']}.")
+            user_facts.append(f"Name: {user_data['name']}")
         if user_data.get("age"):
-            system_parts.append(f"The user is {user_data['age']} years old.")
+            user_facts.append(f"Age: {user_data['age']}")
         if user_data.get("interests"):
-            system_parts.append(f"User interests: {', '.join(user_data['interests'])}.")
+            user_facts.append(f"Interests: {', '.join(set(user_data['interests']))}")  # deduplicate
         if user_data.get("goal"):
-            system_parts.append(f"User's current goal: {user_data['goal']}.")
+            user_facts.append(f"Goal: {user_data['goal']}")
 
+        if user_facts:
+            system_parts.append("User info: " + "; ".join(user_facts))
+
+        # Add context
         system_parts.append(
-            f"\nCurrent date: {context.get('date', 'unknown')}. "
-            f"Current time: {context.get('time', 'unknown')}."
+            f"Date: {context.get('date', 'unknown')}. "
+            f"Time: {context.get('time', 'unknown')}."
         )
 
         system_prompt = "\n".join(system_parts)
 
-        # ── build user prompt ─────────────────────────────────────────────────
+        # ── build optimized user prompt ───────────────────────────────────────
         prompt_parts = []
         if history:
-            prompt_parts.append(f"Conversation so far:\n{history}\n")
-        prompt_parts.append(f"User: {message}\nAI:")
+            prompt_parts.append(f"Recent context:\n{history}\n")
+        prompt_parts.append(f"User: {message}\nAssistant:")
 
         full_prompt = "\n".join(prompt_parts)
 
-        return self.brain.think(full_prompt, system_prompt)
+        # ── get response ──────────────────────────────────────────────────────
+        response = self.brain.think(full_prompt, system_prompt)
+
+        # ── post-response processing ──────────────────────────────────────────
+        elapsed = time.time() - start_time
+        prompt_size = len(full_prompt + system_prompt)
+        history_size = len(history)
+
+        # Log metrics
+        logger.info(
+            "Assistant response - state: %s, time: %.3fs, prompt_size: %d chars, history_size: %d chars",
+            current_state, elapsed, prompt_size, history_size
+        )
+
+        # Trigger summarization if needed (lightweight check)
+        if self.memory.should_summarize():
+            try:
+                self.memory.summarize_old_conversations(self.brain)
+            except Exception:
+                # Summarization failure shouldn't break response
+                pass
+
+        return response
+
+    def _get_state_guidance(self, state: str) -> str:
+        """Get state-specific guidance for the system prompt."""
+        guidance = {
+            "study": "You are in study mode. Focus on educational content, provide clear explanations, and encourage learning. Be patient and thorough when explaining concepts.",
+            "productivity": "You are in productivity mode. Help with task management, planning, and goal achievement. Be organized, actionable, and focused on efficiency.",
+            "qa": "You are in Q&A mode. Provide direct, accurate answers to questions. Be concise but comprehensive, and clarify if anything is unclear.",
+            "normal": ""  # No special guidance for normal state
+        }
+        return guidance.get(state, "")

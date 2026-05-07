@@ -20,6 +20,8 @@ from namaz_reminder import NamazReminder
 from task_manager import TaskManager
 from document_brain import DocumentBrain
 from plugin_manager import PluginManager
+from core.intent_router import IntentRouter
+from logger import logger
 
 app = Flask(__name__, static_folder=os.path.join(BASE_DIR, "frontend"))
 CORS(app)
@@ -43,7 +45,7 @@ def index():
 def static_files(filename):
     return send_from_directory(app.static_folder, filename)
 
-# ── chat ──────────────────────────────────────────────────────────────────────
+# ── chat ─────────────────────────────────────────────────────────────────────
 @app.route("/api/chat", methods=["POST"])
 def chat():
     data    = request.get_json(silent=True) or {}
@@ -52,9 +54,20 @@ def chat():
         return jsonify({"error": "Empty message"}), 400
     now = datetime.now()
     context = {"date": now.strftime("%A, %d %B %Y"), "time": now.strftime("%I:%M %p")}
-    response = assistant.respond(message, context)
-    memory.save_conversation(message, response)
-    memory.extract_and_learn(message)
+    # Initialise IntentRouter once (lazy singleton)
+    if not hasattr(app, "_router"):
+        app._router = IntentRouter(assistant, plugin_manager)
+
+    try:
+        response = app._router.route(message, context)
+    except Exception:
+        logger.exception("IntentRouter failed, falling back to assistant.respond")
+        response = assistant.respond(message, context)
+
+    # Memory handling – only store the conversation if it wasn't a direct shortcut
+    if response not in ["Hello! How can I help you today?", "You’re welcome!", "Got it.", "Goodbye! Have a great day."]:
+        memory.save_conversation(message, response)
+        memory.extract_and_learn(message)        logger.info("Conversation saved and memory updated")
     return jsonify({"response": response, "emotion": emotion_detector.detect(message)})
 
 # ── tasks ─────────────────────────────────────────────────────────────────────

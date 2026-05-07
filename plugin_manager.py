@@ -1,49 +1,13 @@
-"""
-plugin_manager.py  —  Ruhum AI
-Dynamically loads Python plugins from the /plugins folder.
-Each plugin must expose:  PLUGIN_NAME (str)  and  run(query, brain, memory) -> str
-"""
+'''plugin_manager.py – Core plugin loader with safety and status reporting.
 
-import os, sys, importlib.util
+Provides:
+* safe dynamic import of plugins from the ``plugins`` folder
+* validation of required metadata (PLUGIN_NAME, PLUGIN_DESCRIPTION, run())
+* logging of load failures and execution errors
+* timeout‑protected execution (default 5 s)
+* easy status queries (list of loaded, failed, skipped plugins)
 
-BASE_DIR    = os.path.dirname(os.path.abspath(__file__))
-PLUGINS_DIR = os.path.join(BASE_DIR, "plugins")
-
-
-class PluginManager:
-    def __init__(self, brain, memory):
-        self.brain   = brain
-        self.memory  = memory
-        self._cache  = {}
-        self._scan()
-
-    def _scan(self):
-        self._cache.clear()
-        if not os.path.isdir(PLUGINS_DIR):
-            os.makedirs(PLUGINS_DIR, exist_ok=True)
-            return
-        for fname in os.listdir(PLUGINS_DIR):
-            if fname.endswith(".py") and not fname.startswith("_"):
-                path  = os.path.join(PLUGINS_DIR, fname)
-                try:
-                    spec   = importlib.util.spec_from_file_location(fname[:-3], path)
-                    module = importlib.util.module_from_spec(spec)
-                    spec.loader.exec_module(module)
-                    name   = getattr(module, "PLUGIN_NAME", fname[:-3])
-                    self._cache[name] = module
-                except Exception as e:
-                    print(f"[Plugin] Failed to load {fname}: {e}")
-
-    def list_plugins(self) -> list:
-        self._scan()
-        return list(self._cache.keys())
-
-    def run(self, name: str, query: str) -> str:
-        self._scan()
-        plugin = self._cache.get(name)
-        if not plugin:
-            return f"Plugin '{name}' not found."
-        try:
-            return plugin.run(query, self.brain, self.memory)
-        except Exception as e:
-            return f"Plugin error: {e}"
+No external frameworks or multiprocessing are used – only the stdlib.
+'''\n\nimport os\nimport importlib.util\nimport traceback\nfrom concurrent.futures import ThreadPoolExecutor, TimeoutError\n\n# Local logger (created in logger.py)\nfrom logger import logger\n\nBASE_DIR = os.path.dirname(os.path.abspath(__file__))\nPLUGINS_DIR = os.path.join(BASE_DIR, "plugins")\n\n\nclass PluginManager:\n    """Manage user‑contributed plugins safely."""\n\n    def __init__(self, brain, memory, exec_timeout: int = 5):\n        """Initialize the manager.
+\n        Parameters\n        ----------\n        brain : Brain\n            The core Brain instance for LLM interaction.\n        memory : MemoryManager\n            Memory manager used by plugins if needed.\n        exec_timeout : int, optional\n            Seconds after which a plugin call is aborted (default 5).\n        """\n        self.brain = brain\n        self.memory = memory\n        self.exec_timeout = exec_timeout  # seconds for run() calls\n        self._plugins: dict[str, object] = {}   # name -> module\n        self._failed: dict[str, str] = {}      # filename -> error message\n        self._scan()\n\n    # ------------------------------------------------------------------\n    def _scan(self) -> None:\n        """Discover and validate plugins.
+\n        Populates ``self._plugins`` with successfully loaded modules and\n        ``self._failed`` with a human‑readable error for each file that could not\n        be imported or did not meet the required interface.\n        """\n        self._plugins.clear()\n        self._failed.clear()\n\n        if not os.path.isdir(PLUGINS_DIR):\n            os.makedirs(PLUGINS_DIR, exist_ok=True)\n            logger.info("Plugin directory created at %s", PLUGINS_DIR)\n            return\n\n        for fname in os.listdir(PLUGINS_DIR):\n            if not (fname.endswith('.py') and not fname.startswith('_')):\n                continue\n            path = os.path.join(PLUGINS_DIR, fname)\n            try:\n                spec = importlib.util.spec_from_file_location(fname[:-3], path)\n                if spec is None or spec.loader is None:\n                    raise ImportError(f"Cannot create spec for {fname}")\n                module = importlib.util.module_from_spec(spec)\n                spec.loader.exec_module(module)\n                # ---- validation ----\n                name = getattr(module, "PLUGIN_NAME", None)\n                description = getattr(module, "PLUGIN_DESCRIPTION", None)\n                run_callable = getattr(module, "run", None)\n                if not isinstance(name, str) or not name:\n                    raise AttributeError("PLUGIN_NAME missing or not a non‑empty string")\n                if not isinstance(description, str) or not description:\n                    raise AttributeError("PLUGIN_DESCRIPTION missing or not a non‑empty string")\n                if not callable(run_callable):\n                    raise AttributeError("run(query, brain, memory) callable missing")\n                # All good – store the module\n                self._plugins[name] = module\n                logger.info("Loaded plugin '%s' from %s", name, fname)\n            except Exception as exc:\n                err_msg = f"{type(exc).__name__}: {exc}"\n                self._failed[fname] = err_msg\n                logger.error("Failed to load plugin %s – %s", fname, err_msg)\n                logger.debug(traceback.format_exc())\n\n    # ------------------------------------------------------------------\n    def list_plugins(self) -> list[str]:\n        """Return the names of all successfully loaded plugins."""\n        # Refresh scanning to catch any newly added files\n        self._scan()\n        return list(self._plugins.keys())\n\n    def list_failed(self) -> dict[str, str]:\n        """Return a mapping of plugin filenames that failed to load → error message."""\n        self._scan()\n        return dict(self._failed)\n\n    def status(self) -> dict:\n        """Convenient summary of plugin health.\n\n        Example output::\n\n            {\n                "loaded": ["Weather", "Calculator"],\n                "failed": {"broken.py": "ImportError: ..."}\n            }\n        """\n        return {"loaded": self.list_plugins(), "failed": self.list_failed()}\n\n    # ------------------------------------------------------------------\n    def run(self, name: str, query: str) -> str:\n        """Execute a plugin safely.\n\n        * If the plugin is missing, a friendly message is returned.\n        * Execution is wrapped in a ``ThreadPoolExecutor`` with a timeout to\n          protect the main process from hanging plugins.\n        * Any exception inside the plugin is caught, logged, and a concise\n          error string is returned to the caller.\n        """\n        # Ensure we have the latest view of the filesystem\n        self._scan()\n        plugin = self._plugins.get(name)\n        if not plugin:\n            return f"Plugin '{name}' not found or failed to load."\n\n        try:\n            with ThreadPoolExecutor(max_workers=1) as executor:\n                future = executor.submit(plugin.run, query, self.brain, self.memory)\n                result = future.result(timeout=self.exec_timeout)\n                return result\n        except TimeoutError:\n            logger.error("Plugin '%s' execution timed out after %s seconds", name, self.exec_timeout)\n            return f"Plugin '{name}' timed out after {self.exec_timeout}s."\n        except Exception as exc:\n            logger.error("Plugin '%s' raised an exception: %s", name, exc)\n            logger.debug(traceback.format_exc())\n            return f"Plugin '{name}' error: {exc}"\n
