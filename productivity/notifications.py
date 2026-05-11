@@ -85,6 +85,15 @@ class NotificationManager:
         # Show notification
         self._display_notification(notification)
         
+        # Track reminder notifications for statistics
+        if notification_type == "reminder":
+            try:
+                from stability_manager import get_stability_manager
+                stability_mgr = get_stability_manager()
+                stability_mgr.increment_reminder_triggered()
+            except ImportError:
+                pass  # Stability manager not available
+        
         return notification
     
     def get_unread(self) -> List[Dict]:

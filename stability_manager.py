@@ -33,14 +33,32 @@ class StabilityManager:
         self.uptime_start = time.time()
         self.cleanup_count = 0
         self.memory_warnings = 0
+        
+        # Statistics counters
+        self.total_conversations = 0
+        self.reminders_triggered = 0
+        self.memory_cleanups = 0
+        self.maintenance_runs = 0
 
         # Ensure directories exist
         MEMORY_DIR.mkdir(exist_ok=True)
         LOG_DIR.mkdir(exist_ok=True)
 
-    def get_uptime(self) -> float:
-        """Get system uptime in hours."""
-        return (time.time() - self.uptime_start) / 3600
+    def increment_conversation_count(self):
+        """Increment total conversation count."""
+        self.total_conversations += 1
+
+    def increment_reminder_triggered(self):
+        """Increment reminders triggered count."""
+        self.reminders_triggered += 1
+
+    def increment_memory_cleanup(self):
+        """Increment memory cleanup count."""
+        self.memory_cleanups += 1
+
+    def increment_maintenance_run(self):
+        """Increment maintenance run count."""
+        self.maintenance_runs += 1
 
     def get_memory_usage(self) -> Dict[str, Any]:
         """Get current memory usage statistics."""
@@ -107,6 +125,7 @@ class StabilityManager:
                     json.dump(history, f, indent=2, ensure_ascii=False)
                 temp_file.replace(chat_file)
 
+                self.increment_memory_cleanup()
                 return True
             return False
 
@@ -294,6 +313,8 @@ class StabilityManager:
 
     def run_maintenance(self) -> Dict[str, Any]:
         """Execute all maintenance tasks."""
+        self.increment_maintenance_run()
+        
         results = {
             "timestamp": datetime.now().isoformat(),
             "uptime_hours": round(self.get_uptime(), 1),
@@ -348,6 +369,12 @@ class StabilityManager:
                 "last_cleanup": datetime.fromtimestamp(self.last_cleanup).isoformat(),
                 "total_cleanups": self.cleanup_count,
                 "memory_warnings": self.memory_warnings
+            },
+            "statistics": {
+                "total_conversations": self.total_conversations,
+                "reminders_triggered": self.reminders_triggered,
+                "memory_cleanups": self.memory_cleanups,
+                "maintenance_runs": self.maintenance_runs
             },
             "system_health": "good" if self.memory_warnings < 3 else "warning"
         }

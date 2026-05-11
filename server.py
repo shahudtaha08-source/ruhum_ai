@@ -33,6 +33,7 @@ from productivity import (
     get_state_manager,
     get_notification_manager
 )
+from backup_manager import get_backup_manager
 
 app = Flask(__name__, static_folder=os.path.join(BASE_DIR, "frontend"))
 CORS(app)
@@ -57,6 +58,9 @@ notification_manager = get_notification_manager()
 
 # Stability manager
 stability_manager   = get_stability_manager()
+
+# Backup manager
+backup_manager      = get_backup_manager()
 
 # Background maintenance thread
 maintenance_thread = None
@@ -125,6 +129,7 @@ def chat():
         memory.save_conversation(message, response)
         memory.extract_and_learn(message)      
         logger.info("Conversation saved and memory updated")
+        stability_manager.increment_conversation_count()
     return jsonify({"response": response, "emotion": emotion_detector.detect(message)})
 
 # ── tasks ─────────────────────────────────────────────────────────────────────
@@ -643,6 +648,73 @@ def system_health():
             "issues": [str(e)],
             "uptime_hours": stability_manager.get_uptime() if hasattr(stability_manager, 'get_uptime') else 0
         }), 500
+
+
+# ─── BACKUP & RECOVERY ──────────────────────────────────────────────────────
+@app.route("/api/backup/create", methods=["POST"])
+def create_backup():
+    """Create a backup of critical data."""
+    try:
+        data = request.get_json(silent=True) or {}
+        name = data.get("name")
+        
+        result = backup_manager.create_backup(name)
+        
+        if result["success"]:
+            logger.info(f"Backup created: {result['backup_path']}")
+            return jsonify(result)
+        else:
+            return jsonify(result), 500
+    except Exception as e:
+        logger.error(f"Backup creation error: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/backup/list", methods=["GET"])
+def list_backups():
+    """List available backups."""
+    try:
+        backups = backup_manager.list_backups()
+        return jsonify({"backups": backups})
+    except Exception as e:
+        logger.error(f"Backup list error: {e}")
+        return jsonify({"error": str(e)}), 500
+
+
+@app.route("/api/backup/restore", methods=["POST"])
+def restore_backup():
+    """Restore from a backup."""
+    try:
+        data = request.get_json(silent=True) or {}
+        backup_name = data.get("name")
+        dry_run = data.get("dry_run", False)
+        
+        if not backup_name:
+            return jsonify({"success": False, "error": "Backup name required"}), 400
+        
+        result = backup_manager.restore_backup(backup_name, dry_run)
+        
+        if result["success"]:
+            logger.info(f"Backup restored: {backup_name} (dry_run: {dry_run})")
+            return jsonify(result)
+        else:
+            return jsonify(result), 400
+    except Exception as e:
+        logger.error(f"Backup restore error: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
+
+@app.route("/api/backup/cleanup", methods=["POST"])
+def cleanup_backups():
+    """Clean up old backups."""
+    try:
+        removed = backup_manager.cleanup_old_backups()
+        logger.info(f"Backup cleanup: {removed} old backups removed")
+        return jsonify({"removed": removed})
+    except Exception as e:
+        logger.error(f"Backup cleanup error: {e}")
+        return jsonify({"success": False, "error": str(e)}), 500
+
 
 if __name__ == "__main__":
     print("\n" + "="*55)

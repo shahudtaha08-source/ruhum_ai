@@ -25,6 +25,37 @@ class Assistant:
         self.emotion = emotion
         self.state_manager = StateManager()
 
+    def _get_productivity_context(self) -> str:
+        """Get lightweight productivity context for responses."""
+        try:
+            from productivity import get_reminder_manager
+            from task_manager import TaskManager
+            
+            reminder_mgr = get_reminder_manager()
+            task_mgr = TaskManager()  # Create instance for now
+            
+            # Get due reminders (lightweight)
+            due_reminders = reminder_mgr.get_due_reminders()
+            active_tasks = task_mgr.get_pending()
+            
+            context_parts = []
+            
+            if due_reminders:
+                context_parts.append(f"You have {len(due_reminders)} pending reminder(s)")
+            
+            if active_tasks:
+                high_priority = [t for t in active_tasks if t.get('priority') == 1]
+                if high_priority:
+                    context_parts.append(f"{len(high_priority)} high-priority task(s) active")
+            
+            if context_parts:
+                return "Productivity context: " + "; ".join(context_parts) + "."
+        
+        except Exception as e:
+            logger.debug(f"Failed to get productivity context: {e}")
+        
+        return ""
+
     def respond(self, message: str, context: dict) -> str:
         start_time = time.time()
 
@@ -70,6 +101,11 @@ class Assistant:
             f"Date: {context.get('date', 'unknown')}. "
             f"Time: {context.get('time', 'unknown')}."
         )
+
+        # Add productivity context (lightweight)
+        productivity_ctx = self._get_productivity_context()
+        if productivity_ctx:
+            system_parts.append(productivity_ctx)
 
         system_prompt = "\n".join(system_parts)
 

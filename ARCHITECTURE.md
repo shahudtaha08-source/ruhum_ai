@@ -48,6 +48,135 @@ RuhumAI is a modular, offline-first AI assistant built with stability and extens
 **Components**:
 - `StabilityManager` class with monitoring capabilities
 - Memory usage tracking via psutil
+- Log rotation and cleanup
+- Chat history trimming
+- Statistics tracking (conversations, reminders, maintenance runs)
+- Automatic background maintenance
+
+#### Backup Manager (`backup_manager.py`)
+**Purpose**: Data backup and recovery system
+**Components**:
+- ZIP-based backup creation
+- Selective file backup (memory, tasks, reminders, settings)
+- Rollback-safe restoration with dry-run support
+- Automatic old backup cleanup
+- Corruption-resistant recovery
+
+### Intelligence Layer
+
+#### Assistant (`assistant.py`)
+**Purpose**: AI response generation and contextual intelligence
+**Components**:
+- Prompt building with user context
+- Productivity-aware responses (task and reminder awareness)
+- Lightweight continuity handling
+- Memory integration for personalized responses
+
+#### Intent Router (`core/intent_router.py`)
+**Purpose**: Message classification and routing
+**Components**:
+- Rule-based intent detection
+- Plugin routing for specialized commands
+- Automation execution for system actions
+- Fallback to AI model for complex queries
+
+### Productivity Layer
+
+#### Task Manager (`task_manager.py`)
+**Purpose**: Personal task and goal management
+**Components**:
+- CRUD operations for tasks
+- Priority and category management
+- Due date tracking
+- Completion status handling
+
+#### Reminder System (`productivity/reminders.py`)
+**Purpose**: Time-based notifications and alerts
+**Components**:
+- Reminder creation and management
+- Due date checking
+- Notification triggering
+- Snooze functionality
+
+#### Scheduler (`productivity/scheduler.py`)
+**Purpose**: Recurring reminder patterns
+**Components**:
+- Pattern-based scheduling (daily, weekly, monthly)
+- Execution tracking and history
+- Active/inactive schedule management
+
+### Voice Layer
+
+#### Voice Manager (`voice/voice_manager.py`)
+**Purpose**: Speech input/output coordination
+**Components**:
+- STT (Speech-to-Text) integration
+- TTS (Text-to-Speech) integration
+- Voice state management
+- Audio device handling
+
+### Data Layer
+
+#### Memory System (`memory.py`)
+**Purpose**: Persistent data storage and retrieval
+**Components**:
+- JSON-based storage with atomic writes
+- Long-term and short-term memory separation
+- Corruption recovery mechanisms
+- Memory summarization for efficiency
+
+#### Notification System (`productivity/notifications.py`)
+**Purpose**: User notification management
+**Components**:
+- Local notification creation and display
+- Read/unread status tracking
+- Notification history and cleanup
+
+### Frontend Layer
+
+#### Web Interface (`frontend/`)
+**Purpose**: User interaction and visualization
+**Components**:
+- Responsive HTML/CSS interface
+- JavaScript for dynamic interactions
+- Assistant orb with state animations
+- Voice interaction controls
+- Task and reminder displays
+
+### Plugin System
+
+#### Plugin Manager (`plugin_manager.py`)
+**Purpose**: Extensible functionality through plugins
+**Components**:
+- Plugin loading and validation
+- Execution sandboxing
+- Plugin discovery and management
+- Error isolation and recovery
+
+## Data Flow
+
+1. **User Input** → Flask Server → Intent Router
+2. **Intent Classification** → Plugin/Automation/Assistant routing
+3. **Response Generation** → Memory update → Frontend display
+4. **Background Maintenance** → Stability monitoring → Automatic cleanup
+5. **Backup Operations** → ZIP creation → Safe storage
+
+## Reliability Features
+
+- **Atomic File Operations**: Prevent data corruption
+- **Background Monitoring**: Continuous system health checks
+- **Automatic Recovery**: Self-healing from common issues
+- **Resource Limits**: Prevent runaway memory/file growth
+- **Backup Safety**: Rollback-capable data protection
+- **Error Isolation**: Component failures don't crash the system
+
+## Performance Characteristics
+
+- **Lightweight**: Minimal CPU/memory footprint
+- **Responsive**: Sub-second response times for local operations
+- **Scalable**: Handles growing data through automatic cleanup
+- **Efficient**: Optimized for long-running sessions
+- **Offline**: Zero network dependency for core functionality
 - Automatic cleanup scheduling
 - Log rotation and file size management
 

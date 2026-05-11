@@ -3,7 +3,7 @@
 ## Project Overview
 RuhumAI is a complete offline AI assistant with productivity tools, voice interaction, and automated stability management.
 
-## Current Version: Frontend Polish Milestone (v1.3.0)
+## Current Version: Stability & Intelligence Refinement Milestone (v1.4.0)
 
 ### ✅ Completed Features
 
@@ -12,6 +12,7 @@ RuhumAI is a complete offline AI assistant with productivity tools, voice intera
 - Chat memory with conversation history
 - Document brain for learning from files
 - Plugin system for extensibility
+- **Lightweight contextual intelligence**: Task-aware responses, productivity-aware prompts, continuity handling
 
 #### Productivity Suite
 - Task Manager with categories and priorities
@@ -24,21 +25,28 @@ RuhumAI is a complete offline AI assistant with productivity tools, voice intera
 - Text-to-speech (TTS) for responses
 - Voice command processing
 
-#### System Stability
+#### System Stability & Diagnostics
 - **StabilityManager**: Comprehensive resource monitoring
 - **Memory Management**: Automatic cleanup of old data
 - **Log Rotation**: Prevents log files from growing indefinitely
 - **Background Maintenance**: Runs every 4 hours automatically
-- **Diagnostics API**: Real-time system health monitoring
+- **Diagnostics API**: Real-time system health monitoring with statistics
 - **Resource Limits**: Prevents runaway memory usage
+- **Statistics Tracking**: Conversations count, reminders triggered, maintenance runs, memory cleanups
 
-#### Frontend Polish (NEW)
+#### Frontend Polish
 - **Assistant Orb**: Lightweight visual avatar with breathing, listening, speaking, and thinking animations
 - **Enhanced Task Cards**: Improved UI with priority indicators, hover effects, and completion styling
 - **Notification Panel**: Polished notification system with better visual feedback
 - **Voice Interaction**: Enhanced visual feedback for voice recording and TTS
 - **Mobile Responsiveness**: Improved layout and interactions for mobile devices
 - **Dashboard Polish**: Better spacing, typography, and visual hierarchy
+
+#### Backup & Recovery (NEW)
+- **JSON/ZIP Backup System**: Lightweight offline backups of critical data
+- **Rollback-Safe Recovery**: Corruption-resistant restoration with dry-run support
+- **Automatic Cleanup**: Old backup management to prevent disk bloat
+- **Backup API**: Full programmatic access to backup operations
 
 ### 🔧 Technical Architecture
 
@@ -47,6 +55,7 @@ RuhumAI is a complete offline AI assistant with productivity tools, voice intera
 - JSON persistence with atomic writes
 - Background maintenance threads
 - Error handling and logging
+- Backup/recovery system with ZIP compression
 
 #### Frontend (Vanilla JS + CSS)
 - Responsive web interface with smooth animations
@@ -57,6 +66,14 @@ RuhumAI is a complete offline AI assistant with productivity tools, voice intera
 #### Data Storage
 - JSON files for all persistent data
 - Atomic file operations for reliability
+- ZIP-based backups for safety
+- Corruption recovery mechanisms
+
+#### Statistics & Monitoring
+- Lightweight local-only diagnostics
+- No telemetry or cloud tracking
+- Uptime, conversation counts, reminder triggers
+- Memory cleanup and maintenance run tracking
 - Corruption recovery mechanisms
 
 ### 📊 System Health Metrics
