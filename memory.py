@@ -8,30 +8,62 @@ from datetime import datetime
 from config.settings import SHORT_TERM_LIMIT, SUMMARY_TRIGGER_THRESHOLD
 
 
-def _load(path: str) -> dict | list:
-    if os.path.exists(path):
+def _load_json_safe(path: str, default=None) -> dict | list:
+    """Safely load JSON with corruption recovery."""
+    if default is None:
+        default = {} if "chat_memory" not in path else []
+
+    if not os.path.exists(path):
+        return default
+
+    try:
         with open(path, "r", encoding="utf-8") as f:
-            return json.load(f)
-    return {} if path != CHAT_FILE else []
+            data = json.load(f)
+        return data
+    except (json.JSONDecodeError, IOError, UnicodeDecodeError) as e:
+        print(f"Warning: Corrupted memory file {path}, resetting to default: {e}")
+        # Backup corrupted file
+        backup_path = path + ".backup"
+        try:
+            if os.path.exists(path):
+                os.rename(path, backup_path)
+        except Exception:
+            pass  # Ignore backup failure
+        return default
 
+def _save_json_safe(path: str, data):
+    """Safely save JSON with atomic writes."""
+    os.makedirs(os.path.dirname(path), exist_ok=True)
 
-def _save(path: str, data):
-    os.makedirs(MEMORY_DIR, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2, ensure_ascii=False)
+    # Write to temporary file first
+    temp_path = path + ".tmp"
+    try:
+        with open(temp_path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        # Atomic move
+        os.replace(temp_path, path)
+    except Exception as e:
+        print(f"Error saving {path}: {e}")
+        # Clean up temp file
+        try:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)
+        except Exception:
+            pass
+        raise
 
 
 class MemoryManager:
     # ── short-term ────────────────────────────────────────────────────────────
     def save_conversation(self, user_msg: str, ai_reply: str):
-        history = _load(CHAT_FILE)
+        history = _load_json_safe(CHAT_FILE, [])
         history.append({
             "timestamp": datetime.now().isoformat(),
             "user":  user_msg,
             "ai":    ai_reply,
         })
         history = history[-SHORT_TERM_LIMIT:]   # keep only last 10
-        _save(CHAT_FILE, history)
+        _save_json_safe(CHAT_FILE, history)
 
         # Classify and store categorized memories
         classification = self.classify_memory(user_msg, ai_reply)
@@ -39,10 +71,10 @@ class MemoryManager:
             self._store_classified_memories(classification)
 
     def get_recent_conversations(self) -> list:
-        return _load(CHAT_FILE)
+        return _load_json_safe(CHAT_FILE, [])
 
     def clear_short_term(self):
-        _save(CHAT_FILE, [])
+        _save_json_safe(CHAT_FILE, [])
 
     def format_history_for_prompt(self) -> str:
         """Smart history formatting with summarization for scalability."""
@@ -79,7 +111,7 @@ class MemoryManager:
 
     # ── long-term ─────────────────────────────────────────────────────────────
     def get_long_term(self) -> dict:
-        return _load(ASST_FILE) or {}
+        return _load_json_safe(ASST_FILE, {})
 
     def set_long_term(self, key: str, value):
         data = self.get_long_term()
@@ -191,7 +223,7 @@ class MemoryManager:
 
             elif category == "tasks":
                 # Store tasks in a separate tasks file
-                tasks_data = _load(TASKS_FILE) or []
+                tasks_data = _load_json_safe(TASKS_FILE, [])
                 for item in items:
                     task_entry = {
                         "content": item,
@@ -227,7 +259,7 @@ class MemoryManager:
 
     # ── knowledge base ────────────────────────────────────────────────────────
     def get_knowledge(self) -> dict:
-        return _load(KNOW_FILE) or {}
+        return _load_json_safe(KNOW_FILE, {})
 
     def save_knowledge(self, key: str, value: str):
         data = self.get_knowledge()
@@ -236,11 +268,11 @@ class MemoryManager:
 
     # ── conversation summarization ────────────────────────────────────────────
     def get_summaries(self) -> list:
-        data = _load(SUMMARIES_FILE) or {}
+        data = _load_json_safe(SUMMARIES_FILE, {"conversation_summaries": []})
         return data.get("conversation_summaries", [])
 
     def add_summary(self, summary_text: str, period: str):
-        data = _load(SUMMARIES_FILE) or {"conversation_summaries": []}
+        data = _load_json_safe(SUMMARIES_FILE, {"conversation_summaries": []})
         summary_id = f"summary_{len(data['conversation_summaries']) + 1:03d}"
         summary_entry = {
             "id": summary_id,
@@ -250,7 +282,7 @@ class MemoryManager:
         }
         data["conversation_summaries"].append(summary_entry)
         data["last_summarized_index"] = len(self.get_recent_conversations()) - 1
-        _save(SUMMARIES_FILE, data)
+        _save_json_safe(SUMMARIES_FILE, data)
 
     def should_summarize(self) -> bool:
         """Check if we should create a summary (when history exceeds threshold)."""

@@ -5,42 +5,124 @@ No internet required. All data stays inside this folder.
 
 ---
 
-## Quick Start
+## Quick Start (Windows)
 
-### 1 · Install Python (if not already installed)
+### Option 1: Automated Setup (Recommended)
+1. **Double-click** `install_requirements.bat` to install Python dependencies
+2. **Double-click** `run_setup_check.bat` to verify everything is ready
+3. **Double-click** `start_ruhumai.bat` to launch the assistant
+
+### Option 2: Manual Setup
+If automated setup fails:
+
+#### 1 · Install Python (if not already installed)
 Download Python 3.10+ from https://python.org  
 > On Windows, check **"Add Python to PATH"** during installation.
 
-### 2 · Install Python dependencies
-Open a terminal **inside the RuhumAI folder** and run:
+#### 2 · Check your setup
+Run the setup checker to verify everything is ready:
+```
+python setup_checker.py
+```
+This will check Python version, dependencies, Ollama, models, and file integrity.
+
+#### 3 · Install Python dependencies
+If setup checker reports missing packages:
 ```
 pip install -r requirements.txt
 ```
 
-### 3 · Install Ollama
+#### 4 · Install Ollama
 - Windows / Mac: https://ollama.com/download
 - Linux: `curl -fsSL https://ollama.com/install.sh | sh`
 
-### 4 · Pull the Llama3 model
+#### 5 · Pull the Phi-3 model
 ```
-ollama pull llama3
+ollama pull phi3
 ```
-(~4 GB download — do this once.)
+(~2.3 GB download — do this once.)
 
-### 5 · Start Ollama (keep it running)
+#### 6 · Start Ollama (keep it running)
 ```
 ollama serve
 ```
 
-### 6 · Start Ruhum AI
+#### 7 · Start Ruhum AI
 In a second terminal, inside the RuhumAI folder:
 ```
 python server.py
 ```
 
-### 7 · Open in browser
+#### 8 · Open in browser
 ```
 http://localhost:5000
+```
+
+---
+
+## Voice Features (Optional)
+For voice interaction, double-click `launch_voice_mode.bat` instead of `start_ruhumai.bat`.
+
+Voice requires:
+- Working microphone
+- Speakers/headphones
+- Press-to-talk (hold spacebar to speak)
+
+---
+
+## System Stability & Maintenance
+
+RuhumAI includes automatic stability management for long-session reliability:
+
+### Automatic Maintenance
+- **Memory Monitoring**: Tracks RAM usage and prevents memory leaks
+- **Log Rotation**: Automatically rotates logs when they exceed 10MB
+- **Data Cleanup**: Removes old completed reminders and schedule history
+- **Chat History Trimming**: Keeps only recent 50 chat messages
+- **Background Tasks**: Runs maintenance every 4 hours automatically
+
+### System Diagnostics
+Access real-time system health at:
+```
+http://localhost:5000/api/system/diagnostics
+```
+
+Includes:
+- Memory usage statistics
+- File sizes for all data stores
+- Uptime and cleanup history
+- Active task counts
+
+### Manual Maintenance
+Force maintenance anytime:
+```
+http://localhost:5000/api/system/maintenance
+```
+
+Or check system health:
+```
+http://localhost:5000/api/system/health
+```
+
+---
+
+## Troubleshooting
+If something doesn't work:
+1. Run `run_setup_check.bat` to diagnose issues
+2. Run `repair_environment.bat` to fix common problems
+3. Check the `logs/` folder for error details
+
+---
+
+## What's Included
+- 🤖 **AI Assistant**: Chat with local LLM (Phi-3)
+- 📝 **Task Manager**: Organize your todos
+- 🎤 **Voice Control**: Speak to your assistant (optional)
+- 🔧 **Automation**: Safe desktop actions
+- 📚 **Document Brain**: Learn from your files
+- 🔌 **Plugins**: Extend functionality
+
+All data stays local. No cloud required.
 ```
 On **mobile** (same Wi-Fi), replace `localhost` with your computer's local IP, e.g.:
 ```

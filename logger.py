@@ -23,3 +23,13 @@ if not logger.handlers:
     file_handler.setLevel(getattr(logging, LOG_LEVEL.upper(), logging.INFO))
     file_handler.setFormatter(formatter)
     logger.addHandler(file_handler)
+
+def shutdown_logging():
+    """Safely shutdown logging and flush all handlers."""
+    for handler in logger.handlers:
+        try:
+            handler.flush()
+            handler.close()
+        except Exception:
+            pass  # Ignore errors during shutdown
+    logging.shutdown()

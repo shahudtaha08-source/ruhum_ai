@@ -2,6 +2,52 @@
 
 const API = "";   // same origin
 
+// ── voice state ───────────────────────────────────────────────────────────
+let voiceEnabled = false;
+let voiceBusy = false;
+
+// ── assistant orb state ───────────────────────────────────────────────────
+let orbEnabled = true; // setting to enable/disable orb animations
+let currentOrbState = 'idle';
+
+function setOrbState(state) {
+  if (!orbEnabled) return;
+  const orb = document.getElementById('assistantOrb');
+  if (!orb) return;
+  
+  // Remove all state classes
+  orb.classList.remove('idle', 'listening', 'speaking', 'thinking');
+  
+  // Add new state
+  if (state) {
+    orb.classList.add(state);
+    currentOrbState = state;
+  } else {
+    currentOrbState = 'idle';
+    orb.classList.add('idle');
+  }
+}
+
+function toggleOrb() {
+  orbEnabled = !orbEnabled;
+  if (orbEnabled) {
+    setOrbState(currentOrbState);
+  } else {
+    setOrbState(null);
+  }
+  // Save to localStorage
+  localStorage.setItem('ruhmai_orb_enabled', orbEnabled);
+}
+
+// Initialize orb
+document.addEventListener('DOMContentLoaded', function() {
+  const saved = localStorage.getItem('ruhmai_orb_enabled');
+  if (saved !== null) {
+    orbEnabled = saved === 'true';
+  }
+  setOrbState('idle');
+});
+
 // ── datetime ──────────────────────────────────────────────────────────────
 function updateDateTime() {
   const el = document.getElementById("datetimeDisplay");
@@ -114,6 +160,7 @@ async function sendMessage() {
 
   appendMsg("user", text);
   showTyping();
+  setOrbState('thinking'); // Set thinking state
   document.getElementById("sendBtn").disabled = true;
 
   try {
@@ -125,12 +172,119 @@ async function sendMessage() {
     const data = await r.json();
     hideTyping();
     appendMsg("ai", data.response || data.error, data.emotion);
+    if (voiceEnabled) {
+      setOrbState('speaking'); // Set speaking if voice is enabled
+      setTimeout(() => setOrbState('idle'), 3000); // Back to idle after speaking
+    } else {
+      setOrbState('idle');
+    }
   } catch (e) {
     hideTyping();
     appendMsg("ai", "⚠️ Could not reach the server. Is server.py running?");
+    setOrbState('idle');
   } finally {
     document.getElementById("sendBtn").disabled = false;
     input.focus();
+  }
+}
+
+// ── voice functions ───────────────────────────────────────────────────────
+async function checkVoiceStatus() {
+  try {
+    const r = await fetch(API + "/api/voice/status");
+    const status = await r.json();
+    updateVoiceUI(status);
+  } catch (e) {
+    console.warn("Voice status check failed:", e);
+    updateVoiceUI({ voice_mode: false, stt_available: false, tts_available: false });
+  }
+}
+
+function updateVoiceUI(status) {
+  const toggleBtn = document.getElementById("voiceToggleBtn");
+  const voiceBtn = document.getElementById("voiceBtn");
+  const statusEl = document.getElementById("voiceStatus");
+
+  voiceEnabled = status.voice_mode;
+  const canEnable = status.stt_available && status.tts_available;
+
+  if (voiceEnabled) {
+    toggleBtn.textContent = "🔊";
+    toggleBtn.classList.add("active");
+    toggleBtn.title = "Voice mode enabled";
+    voiceBtn.disabled = false;
+    statusEl.textContent = "Voice mode enabled";
+  } else {
+    toggleBtn.textContent = "🔇";
+    toggleBtn.classList.remove("active");
+    toggleBtn.title = canEnable ? "Enable voice mode" : "Voice not available";
+    voiceBtn.disabled = true;
+    statusEl.textContent = canEnable ? "Voice available" : "Voice unavailable";
+  }
+
+  if (status.tts_speaking) {
+    statusEl.textContent = "Speaking...";
+  }
+}
+
+async function toggleVoice() {
+  if (voiceBusy) return;
+
+  try {
+    voiceBusy = true;
+    const endpoint = voiceEnabled ? "/api/voice/disable" : "/api/voice/enable";
+    const r = await fetch(API + endpoint, { method: "POST" });
+    const result = await r.json();
+
+    if (voiceEnabled && result.disabled) {
+      voiceEnabled = false;
+    } else if (!voiceEnabled && result.enabled) {
+      voiceEnabled = true;
+    }
+
+    await checkVoiceStatus();
+  } catch (e) {
+    console.error("Voice toggle failed:", e);
+    document.getElementById("voiceStatus").textContent = "Voice toggle failed";
+  } finally {
+    voiceBusy = false;
+  }
+}
+
+async function startVoiceInteraction() {
+  if (!voiceEnabled || voiceBusy) return;
+
+  const voiceBtn = document.getElementById("voiceBtn");
+  const statusEl = document.getElementById("voiceStatus");
+
+  try {
+    voiceBusy = true;
+    voiceBtn.classList.add("recording");
+    statusEl.textContent = "Listening...";
+
+    const r = await fetch(API + "/api/voice/interact", { method: "POST" });
+    const result = await r.json();
+
+    if (result.success && result.user_text && result.response) {
+      statusEl.textContent = "Processing...";
+      // Append the voice conversation
+      appendMsg("user", result.user_text);
+      appendMsg("ai", result.response);
+    } else {
+      statusEl.textContent = "Voice interaction failed";
+      appendMsg("ai", result.response || "Voice interaction failed. Please try again.");
+    }
+
+  } catch (e) {
+    console.error("Voice interaction failed:", e);
+    statusEl.textContent = "Voice interaction failed";
+    appendMsg("ai", "Voice interaction failed. Please try text chat.");
+  } finally {
+    voiceBusy = false;
+    voiceBtn.classList.remove("recording");
+    setTimeout(() => {
+      if (!voiceBusy) checkVoiceStatus();
+    }, 1000);
   }
 }
 
@@ -142,6 +296,13 @@ document.getElementById("msgInput").addEventListener("input", function () {
   this.style.height = "auto";
   this.style.height = Math.min(this.scrollHeight, 120) + "px";
 });
+
+// ── voice event listeners ──────────────────────────────────────────────────
+document.getElementById("voiceToggleBtn").addEventListener("click", toggleVoice);
+document.getElementById("voiceBtn").addEventListener("click", startVoiceInteraction);
+
+// ── initialization ────────────────────────────────────────────────────────
+checkVoiceStatus();  // Check voice status on load
 
 // welcome message
 setTimeout(() => {
@@ -164,28 +325,84 @@ async function loadTasks() {
 
 function renderTasks(tasks) {
   const list = document.getElementById("taskList");
+  const stats = document.getElementById("taskStats");
+  
   if (!tasks.length) {
     list.innerHTML = "<p style='color:var(--text-muted);font-size:13px'>No tasks yet. Add one above!</p>";
+    if (stats) stats.innerHTML = "";
     return;
   }
-  list.innerHTML = tasks.map(t => `
-    <div class="task-item ${t.completed ? 'done' : ''}" id="task-${t.id}">
-      <span class="task-text">${escHtml(t.text)}</span>
-      <span class="task-meta">${fmtDate(t.created_at)}</span>
-      ${!t.completed ? `<button onclick="completeTask(${t.id})">✓ Done</button>` : '<span style="color:var(--accent2);font-size:12px">✓</span>'}
-      <button class="del-btn" onclick="deleteTask(${t.id})">✕</button>
-    </div>`).join("");
+
+  // Calculate stats
+  const completed = tasks.filter(t => t.completed).length;
+  const byPriority = { 1: 0, 2: 0, 3: 0 };
+  tasks.forEach(t => {
+    if (t.priority && byPriority.hasOwnProperty(t.priority)) byPriority[t.priority]++;
+  });
+
+  // Render stats
+  if (stats) {
+    stats.innerHTML = `
+      <div class="task-stat">
+        <div class="task-stat-label">Total</div>
+        <div class="task-stat-value">${tasks.length}</div>
+      </div>
+      <div class="task-stat">
+        <div class="task-stat-label">Completed</div>
+        <div class="task-stat-value">${completed}</div>
+      </div>
+      <div class="task-stat">
+        <div class="task-stat-label">High Priority</div>
+        <div class="task-stat-value">${byPriority[1]}</div>
+      </div>
+      <div class="task-stat">
+        <div class="task-stat-label">Progress</div>
+        <div class="task-stat-value">${Math.round((completed / tasks.length) * 100)}%</div>
+      </div>
+    `;
+  }
+
+  // Sort by priority (high first)
+  const sorted = [...tasks].sort((a, b) => {
+    if (a.completed && !b.completed) return 1;
+    if (!a.completed && b.completed) return -1;
+    const aPri = a.priority || 3;
+    const bPri = b.priority || 3;
+    return aPri - bPri;
+  });
+
+  list.innerHTML = sorted.map(t => {
+    const priority = t.priority || 3;
+    const priorityLabel = { 1: 'High', 2: 'Medium', 3: 'Low' }[priority];
+    const priorityClass = { 1: 'high', 2: 'medium', 3: 'low' }[priority];
+    return `
+      <div class="task-card ${priorityClass} ${t.completed ? 'completed' : ''}" id="task-${t.id}">
+        <input type="checkbox" class="task-checkbox" ${t.completed ? 'checked' : ''} 
+               onchange="completeTask(${t.id})" title="Mark as complete">
+        <div class="task-content">
+          <div class="task-text">${escHtml(t.text)}</div>
+          <div class="task-meta">${fmtDate(t.created_at)}${t.due_date ? ' • Due: ' + fmtDate(t.due_date) : ''}</div>
+        </div>
+        <span class="task-priority-badge">${priorityLabel}</span>
+        <button class="task-delete" onclick="deleteTask(${t.id})" title="Delete task">✕</button>
+      </div>`;
+  }).join("");
 }
 
 async function addTask() {
   const inp  = document.getElementById("taskInput");
   const text = inp.value.trim();
+  const priority = parseInt(document.getElementById("taskPriority").value) || 3;
+  
   if (!text) return;
   inp.value = "";
+  
   await fetch(API + "/api/tasks", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ task: text }),
+    body: JSON.stringify({ task: text, priority: priority }),
   });
+  
+  showNotification("Task added!", "success");
   loadTasks();
 }
 document.getElementById("taskInput").addEventListener("keydown", e => {
@@ -295,3 +512,139 @@ function escHtml(s) {
 function fmtDate(iso) {
   try { return new Date(iso).toLocaleDateString(); } catch { return ""; }
 }
+
+// ── SETTINGS ───────────────────────────────────────────────────────────────
+const Settings = {
+  defaults: {
+    voiceEnabled: false,
+    orbEnabled: true,
+    orbAnimation: "breathing",
+    notificationsEnabled: true,
+    soundNotifications: false,
+    theme: "dark",
+  },
+
+  load() {
+    const saved = localStorage.getItem("ruhumSettings");
+    if (!saved) return this.defaults;
+    try {
+      return { ...this.defaults, ...JSON.parse(saved) };
+    } catch {
+      return this.defaults;
+    }
+  },
+
+  save(settings) {
+    localStorage.setItem("ruhumSettings", JSON.stringify(settings));
+  },
+
+  apply(settings) {
+    // Apply voice setting
+    if (settings.voiceEnabled !== undefined) {
+      const voiceToggle = document.getElementById("voiceToggleBtn");
+      if (voiceToggle) {
+        if (settings.voiceEnabled) {
+          toggleVoice();
+        }
+      }
+    }
+
+    // Apply orb visibility and animations
+    if (settings.orbEnabled !== undefined) {
+      orbEnabled = settings.orbEnabled;
+      const orbSection = document.getElementById("assistantOrb");
+      if (orbSection) {
+        orbSection.style.display = settings.orbEnabled ? "block" : "none";
+        if (settings.orbEnabled) {
+          setOrbState('idle');
+        }
+      }
+    }
+
+    // Apply notifications
+    if (settings.notificationsEnabled !== undefined) {
+      // Notifications can be disabled by app logic
+    }
+
+    // Apply theme
+    if (settings.theme === "dark") {
+      document.documentElement.style.colorScheme = "dark";
+    } else if (settings.theme === "auto") {
+      document.documentElement.style.colorScheme = "light dark";
+    }
+  },
+};
+
+// Load and apply settings on startup
+const userSettings = Settings.load();
+Settings.apply(userSettings);
+
+// Apply settings to UI controls
+function initializeSettingsUI() {
+  const settings = Settings.load();
+  document.getElementById("orbEnabledSetting").checked = settings.orbEnabled;
+  document.getElementById("orbAnimationSetting").value = settings.orbAnimation;
+  document.getElementById("notificationsSetting").checked = settings.notificationsEnabled;
+  document.getElementById("soundNotificationsSetting").checked = settings.soundNotifications;
+  document.getElementById("themeSetting").value = settings.theme;
+}
+
+function updateSettings() {
+  const settings = {
+    voiceEnabled: window.voiceEnabled || false,
+    orbEnabled: document.getElementById("orbEnabledSetting").checked,
+    orbAnimation: document.getElementById("orbAnimationSetting").value,
+    notificationsEnabled: document.getElementById("notificationsSetting").checked,
+    soundNotifications: document.getElementById("soundNotificationsSetting").checked,
+    theme: document.getElementById("themeSetting").value,
+  };
+  Settings.save(settings);
+  Settings.apply(settings);
+}
+
+function openSettings() {
+  const modal = document.getElementById("settingsModal");
+  if (modal) {
+    initializeSettingsUI();
+    modal.classList.add("open");
+  }
+}
+
+function closeSettings() {
+  const modal = document.getElementById("settingsModal");
+  if (modal) {
+    modal.classList.remove("open");
+  }
+}
+
+function clearAppData() {
+  if (confirm("Clear all local app data? This cannot be undone.")) {
+    localStorage.clear();
+    location.reload();
+  }
+}
+
+// Close settings when clicking outside
+document.addEventListener("click", (e) => {
+  const modal = document.getElementById("settingsModal");
+  const settingsBtn = document.getElementById("settingsBtn");
+  if (modal && modal.classList.contains("open")) {
+    if (!modal.contains(e.target) && !settingsBtn.contains(e.target)) {
+      closeSettings();
+    }
+  }
+});
+
+// Enhanced welcome message with assistant persona
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(() => {
+    const greeting = "As-salamu alaykum! 👋\nI'm Ruhum AI, your personal offline assistant.\n\n" +
+                     "✨ Try:\n" +
+                     "• Chat about anything\n" +
+                     "• Manage tasks & reminders\n" +
+                     "• Generate study plans\n" +
+                     "• Ask about your memory\n\n" +
+                     "Type a message or click 🎤 to speak.";
+    appendMsg("ai", greeting, "happy");
+  }, 500);
+});

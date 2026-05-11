@@ -72,6 +72,7 @@
     btn.classList.add("recording");
     btn.textContent = "⏹";
     hint.textContent = "🎙 Listening… speak now";
+    if (typeof setOrbState === "function") setOrbState('listening');
   };
 
   recognition.onresult = (e) => {
@@ -90,6 +91,8 @@
     btn.classList.remove("recording");
     btn.textContent = "🎤";
     hint.textContent = "";
+
+    if (typeof setOrbState === "function") setOrbState('idle');
 
     const text = finalTranscript.trim();
     if (text) {

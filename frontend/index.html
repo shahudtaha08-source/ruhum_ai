@@ -9,6 +9,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 </head>
 <body>
+  <!-- ── NOTIFICATION PANEL ────────────────────────────────────────────────── -->
+  <div class="notification-panel" id="notificationPanel"></div>
+
   <!-- ── SIDEBAR ─────────────────────────────────────────────────────────── -->
   <aside class="sidebar" id="sidebar">
     <div class="sidebar-logo">
@@ -38,8 +41,13 @@
     </nav>
 
     <div class="sidebar-footer">
-      <div class="status-dot" id="statusDot"></div>
-      <span class="status-label" id="statusLabel">Offline</span>
+      <div class="footer-controls">
+        <div class="status-indicator">
+          <div class="status-dot" id="statusDot"></div>
+          <span class="status-label" id="statusLabel">Offline</span>
+        </div>
+        <button class="settings-btn" id="settingsBtn" title="Settings and Preferences" onclick="openSettings()">⚙️</button>
+      </div>
     </div>
   </aside>
 
@@ -51,17 +59,42 @@
 
     <!-- CHAT PANEL -->
     <section class="panel active" id="panel-chat">
-      <div class="panel-header">
-        <h1>Ruhum AI</h1>
-        <p class="panel-sub" id="datetimeDisplay"></p>
+      <div class="panel-header with-avatar">
+        <div class="avatar-section">
+          <div class="assistant-orb" id="assistantOrb">
+            <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <radialGradient id="orbGradient" cx="40%" cy="40%">
+                  <stop offset="0%" style="stop-color:#7c6af7;stop-opacity:1" />
+                  <stop offset="100%" style="stop-color:#5dd6b5;stop-opacity:0.9" />
+                </radialGradient>
+                <filter id="orbGlow">
+                  <feGaussianBlur stdDeviation="2" result="coloredBlur"/>
+                  <feMerge>
+                    <feMergeNode in="coloredBlur"/>
+                    <feMergeNode in="SourceGraphic"/>
+                  </feMerge>
+                </filter>
+              </defs>
+              <circle cx="50" cy="50" r="45" fill="url(#orbGradient)" filter="url(#orbGlow)"/>
+              <circle cx="50" cy="50" r="42" fill="none" stroke="#5dd6b5" stroke-width="1" opacity="0.3"/>
+              <circle cx="60" cy="45" r="4" fill="#fff" opacity="0.6"/>
+            </svg>
+          </div>
+          <div class="header-text">
+            <h1>Ruhum AI</h1>
+            <p class="panel-sub" id="datetimeDisplay"></p>
+          </div>
+        </div>
       </div>
       <div class="chat-area" id="chatArea"></div>
       <div class="chat-input-row">
-        <button class="voice-btn" id="voiceBtn" title="Voice input">🎤</button>
+        <button class="voice-toggle-btn" id="voiceToggleBtn" title="Toggle voice mode">🔇</button>
+        <button class="voice-btn" id="voiceBtn" title="Voice input" disabled>🎤</button>
         <textarea id="msgInput" placeholder="Ask me anything…" rows="1"></textarea>
         <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
       </div>
-      <p class="voice-hint" id="voiceHint"></p>
+      <div class="voice-status" id="voiceStatus"></div>
     </section>
 
     <!-- TASKS PANEL -->
@@ -72,8 +105,15 @@
       </div>
       <div class="task-input-row">
         <input type="text" id="taskInput" placeholder="Add a new task…" />
+        <select id="taskPriority">
+          <option value="3">Priority</option>
+          <option value="1">🔴 High</option>
+          <option value="2">🟡 Medium</option>
+          <option value="3">🟢 Low</option>
+        </select>
         <button onclick="addTask()">Add</button>
       </div>
+      <div class="task-stats" id="taskStats"></div>
       <div id="taskList" class="task-list"></div>
     </section>
 
@@ -135,6 +175,70 @@
     </section>
 
   </main>
+
+  <!-- ── SETTINGS MODAL ─────────────────────────────────────────────────── -->
+  <div class="settings-modal" id="settingsModal">
+    <div class="settings-container">
+      <div class="settings-header">
+        <h2>Settings & Preferences</h2>
+        <button class="close-btn" onclick="closeSettings()">✕</button>
+      </div>
+      <div class="settings-content">
+        <div class="settings-section">
+          <h3>Voice & Audio</h3>
+          <label class="setting-toggle">
+            <input type="checkbox" id="voiceEnabledSetting" onchange="updateSettings()">
+            <span>Enable voice input/output</span>
+          </label>
+          <label class="setting-toggle">
+            <input type="checkbox" id="autoPlaySetting" onchange="updateSettings()" checked>
+            <span>Auto-play voice responses</span>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Visual Assistant</h3>
+          <label class="setting-toggle">
+            <input type="checkbox" id="orbEnabledSetting" onchange="updateSettings()" checked>
+            <span>Show assistant orb</span>
+          </label>
+          <label class="setting-label">
+            <span>Orb Animation</span>
+            <select id="orbAnimationSetting" onchange="updateSettings()">
+              <option value="breathing">Breathing (default)</option>
+              <option value="subtle">Subtle pulse</option>
+              <option value="minimal">Minimal</option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Notifications</h3>
+          <label class="setting-toggle">
+            <input type="checkbox" id="notificationsSetting" onchange="updateSettings()" checked>
+            <span>Enable notifications</span>
+          </label>
+          <label class="setting-toggle">
+            <input type="checkbox" id="soundNotificationsSetting" onchange="updateSettings()">
+            <span>Sound notifications</span>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Appearance</h3>
+          <label class="setting-label">
+            <span>Theme</span>
+            <select id="themeSetting" onchange="updateSettings()">
+              <option value="dark">Dark (default)</option>
+              <option value="auto">Auto (system preference)</option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Maintenance</h3>
+          <button class="danger-btn" onclick="clearAppData()">Clear App Data</button>
+          <p class="setting-help">Clears local chat history and temporary data</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
 

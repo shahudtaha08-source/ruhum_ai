@@ -25,9 +25,15 @@ logs/
 *.log
 *.tmp
 temp/
+*.backup
 
 Thumbs.db
 .DS_Store
 *.swp
 *.swo
 *~
+
+# PyInstaller
+*.spec
+*.exe
+*.dll
