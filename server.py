@@ -628,8 +628,8 @@ def system_health():
             issues.append("Large chat history")
 
         # Check productivity systems
-        productivity_health = productivity_health()
-        if productivity_health.status_code != 200:
+        prod_health_response = productivity_health()
+        if prod_health_response.status_code != 200:
             health_status = "error"
             issues.append("Productivity systems unhealthy")
 

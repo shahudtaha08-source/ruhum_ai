@@ -5,6 +5,7 @@ Copy this file and modify to create your own plugins.
 """
 
 PLUGIN_NAME = "health_assistant"
+PLUGIN_DESCRIPTION = "A simple health and wellness quick-tip plugin for RuhumAI."
 
 
 def run(query: str, brain, memory) -> str:

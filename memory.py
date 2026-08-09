@@ -53,10 +53,96 @@ def _save_json_safe(path: str, data):
         raise
 
 
+def _sanitize_text(text: str) -> str:
+    """Remove meta prompt artifacts and internal rewrite traces from saved text."""
+    if not isinstance(text, str):
+        return text
+
+    text = text.strip()
+
+    # Remove any prefixed assistant labels from model responses
+    if text.startswith("AI:"):
+        text = text[3:].strip()
+    if text.startswith("Assistant:"):
+        text = text[10:].strip()
+
+    if "\n---\n" in text:
+        text = text.split("\n---\n")[0].strip()
+
+    lines = []
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("Rewritten context based"):
+            break
+        if stripped.startswith("AI (Ruhum AI):"):
+            break
+        if stripped.startswith("User:") and "Rewritten context" in stripped:
+            break
+        lines.append(line)
+
+    return "\n".join(lines).strip()
+
+
+def _extract_explicit_preference(message: str) -> str | None:
+    clean = message.strip()
+    m = re.search(
+        r"\b(?:my favorite(?: (?:movie|food|book|hobby|sport|thing))? is|i (?:like|love|enjoy|prefer))\s+(.+?)(?:[.?!]|$)",
+        clean,
+        re.IGNORECASE,
+    )
+    if not m:
+        return None
+
+    pref = m.group(1).strip().rstrip(".")
+    if len(pref) > 60:
+        return None
+    if re.search(r"\b(that|when|because|if|should|could|would|may|might)\b", pref, re.IGNORECASE):
+        return None
+    if re.search(r"\b(you|this|that|these|those)\b", pref, re.IGNORECASE):
+        return None
+
+    return pref
+
+
+def _extract_explicit_goal(message: str) -> str | None:
+    clean = message.strip()
+    m = re.search(r"\bmy goal is\s+(.+?)(?:[.?!]|$)", clean, re.IGNORECASE)
+    if not m:
+        return None
+    goal = m.group(1).strip().rstrip(".")
+    return goal if len(goal) <= 100 else None
+
+
+def _extract_explicit_identity(message: str) -> dict:
+    clean = message.strip()
+    facts = {}
+
+    m = re.search(r"\bmy name is\s+([A-Za-z]+)\b", clean, re.IGNORECASE)
+    if m:
+        facts["name"] = m.group(1).strip()
+
+    m = re.search(r"\bi(?:'m| am) (\d{1,3}) years? old\b", clean, re.IGNORECASE)
+    if m:
+        facts["age"] = int(m.group(1))
+
+    m = re.search(r"\bi work as\s+([A-Za-z0-9 ,'-]+?)(?:[.?!]|$)", clean, re.IGNORECASE)
+    if m:
+        facts["occupation"] = m.group(1).strip()
+
+    m = re.search(r"\bi live in\s+([A-Za-z0-9 ,'-]+?)(?:[.?!]|$)", clean, re.IGNORECASE)
+    if m:
+        facts["location"] = m.group(1).strip()
+
+    return facts
+
+
 class MemoryManager:
     # ── short-term ────────────────────────────────────────────────────────────
     def save_conversation(self, user_msg: str, ai_reply: str):
         history = _load_json_safe(CHAT_FILE, [])
+        user_msg = _sanitize_text(user_msg)
+        ai_reply = _sanitize_text(ai_reply)
+
         history.append({
             "timestamp": datetime.now().isoformat(),
             "user":  user_msg,
@@ -86,8 +172,10 @@ class MemoryManager:
         if len(history) <= 5:
             lines = []
             for h in history:
-                lines.append(f"User: {h['user']}")
-                lines.append(f"AI:   {h['ai']}")
+                user_text = _sanitize_text(h.get('user', ''))
+                ai_text = _sanitize_text(h.get('ai', ''))
+                lines.append(f"User: {user_text}")
+                lines.append(f"AI:   {ai_text}")
             return "\n".join(lines)
 
         # For larger history, use summaries + recent messages
@@ -104,8 +192,10 @@ class MemoryManager:
         recent = history[-recent_count:]
         lines = [summary_text] if summary_text else []
         for h in recent:
-            lines.append(f"User: {h['user']}")
-            lines.append(f"AI:   {h['ai']}")
+            user_text = _sanitize_text(h.get('user', ''))
+            ai_text = _sanitize_text(h.get('ai', ''))
+            lines.append(f"User: {user_text}")
+            lines.append(f"AI:   {ai_text}")
 
         return "\n".join(lines)
 
@@ -121,73 +211,73 @@ class MemoryManager:
     def extract_and_learn(self, message: str):
         """Automatically extract user facts from natural speech."""
         msg = message.strip()
+        data = self.get_long_term()
 
-        # name
-        m = re.search(r"my name is ([A-Za-z]+)", msg, re.IGNORECASE)
-        if m:
-            self.set_long_term("name", m.group(1))
+        # Explicit identity facts only
+        facts = _extract_explicit_identity(msg)
+        for key, value in facts.items():
+            if value and not data.get(key):
+                self.set_long_term(key, value)
+                data[key] = value
 
-        # age
-        m = re.search(r"i(?:'m| am) (\d{1,3}) years? old", msg, re.IGNORECASE)
-        if m:
-            self.set_long_term("age", int(m.group(1)))
-
-        # interests
-        m = re.search(r"i (?:like|love|enjoy) (.+?)(?:\.|$)", msg, re.IGNORECASE)
-        if m:
-            interest = m.group(1).strip().rstrip(".")
-            data = self.get_long_term()
+        # Explicit stable preferences / interests
+        preference = _extract_explicit_preference(msg)
+        if preference:
             interests = data.get("interests", [])
-            if interest not in interests:
-                interests.append(interest)
-            self.set_long_term("interests", interests)
+            if preference not in interests:
+                interests.append(preference)
+                self.set_long_term("interests", interests)
+                data["interests"] = interests
 
-        # goals
-        m = re.search(r"my goal is (.+?)(?:\.|$)", msg, re.IGNORECASE)
-        if m:
-            self.set_long_term("goal", m.group(1).strip())
+        # Explicit goals only
+        goal = _extract_explicit_goal(msg)
+        if goal:
+            goals = data.get("goals", [])
+            if goal not in goals:
+                goals.append(goal)
+                self.set_long_term("goals", goals)
+                data["goals"] = goals
 
     def classify_memory(self, message: str, ai_response: str) -> dict:
         """Classify conversation content into memory categories.
 
         Returns a dict with categories and their content.
-        Categories: identity, preferences, tasks, knowledge, emotional
+        Categories: identity, preferences, tasks, knowledge
         """
         classification = {
             "identity": [],
             "preferences": [],
             "tasks": [],
-            "knowledge": [],
-            "emotional": []
+            "knowledge": []
         }
 
         msg_lower = message.lower()
-        response_lower = ai_response.lower()
 
-        # Identity: name, age, background, personal facts
-        identity_keywords = ["my name", "i am", "i'm", "i was born", "i live", "i work"]
-        if any(kw in msg_lower for kw in identity_keywords):
+        # Identity: only explicit self-identification patterns
+        identity_patterns = [
+            r"\bmy name is\b",
+            r"\bi work as\b",
+            r"\bi live in\b",
+            r"\bi was born\b",
+            r"\bi am \d{1,3} years? old\b"
+        ]
+        if any(re.search(p, msg_lower) for p in identity_patterns):
             classification["identity"].append(message)
 
-        # Preferences: likes, dislikes, favorites
-        preference_keywords = ["i like", "i love", "i hate", "i prefer", "my favorite", "i enjoy"]
-        if any(kw in msg_lower for kw in preference_keywords):
-            classification["preferences"].append(message)
+        # Preferences: explicit statements only
+        preference = _extract_explicit_preference(message)
+        if preference:
+            classification["preferences"].append(preference)
 
-        # Tasks: todos, reminders, schedules
+        # Tasks: explicit task and scheduling requests
         task_keywords = ["remind me", "schedule", "todo", "task", "plan", "deadline", "meeting"]
         if any(kw in msg_lower for kw in task_keywords):
             classification["tasks"].append(message)
 
-        # Knowledge: factual information, explanations
+        # Knowledge: explicit questions and factual queries
         knowledge_indicators = ["what is", "how does", "explain", "tell me about", "fact"]
         if any(kw in msg_lower for kw in knowledge_indicators):
             classification["knowledge"].append(f"Q: {message}\nA: {ai_response}")
-
-        # Emotional: feelings, mood, support needed
-        emotional_keywords = ["i feel", "i'm feeling", "sad", "happy", "worried", "excited", "stressed"]
-        if any(kw in msg_lower for kw in emotional_keywords):
-            classification["emotional"].append(message)
 
         return {k: v for k, v in classification.items() if v}  # Remove empty categories
 
@@ -211,7 +301,7 @@ class MemoryManager:
                     _save(ASST_FILE, data)
 
             elif category == "preferences":
-                # Store preferences in assistant memory
+                # Store explicit preference phrases in assistant memory
                 data = self.get_long_term()
                 preferences = data.get("preferences", [])
                 for item in items:
@@ -245,17 +335,6 @@ class MemoryManager:
                             "saved_at": datetime.now().isoformat()
                         }
                 _save(KNOW_FILE, knowledge_data)
-
-            elif category == "emotional":
-                # Store emotional context in assistant memory
-                data = self.get_long_term()
-                emotional_notes = data.get("emotional_notes", [])
-                for item in items:
-                    if item not in emotional_notes:
-                        emotional_notes.append(item)
-                if emotional_notes:
-                    data["emotional_notes"] = emotional_notes
-                    _save(ASST_FILE, data)
 
     # ── knowledge base ────────────────────────────────────────────────────────
     def get_knowledge(self) -> dict:
@@ -305,7 +384,7 @@ class MemoryManager:
 
         # Build summary prompt
         conversation_text = "\n".join([
-            f"User: {h['user']}\nAI: {h['ai']}"
+            f"User: {_sanitize_text(h.get('user', ''))}\nAI: {_sanitize_text(h.get('ai', ''))}"
             for h in to_summarize
         ])
 

@@ -19,12 +19,12 @@ EMOTION_KEYWORDS = {
 }
 
 RESPONSE_STYLE = {
-    "happy":    "Match the user's cheerful energy. Be enthusiastic and positive.",
-    "sad":      "Be gentle, empathetic, and supportive. Offer comfort first.",
-    "angry":    "Stay calm. Acknowledge their frustration without escalating.",
-    "stressed": "Be soothing and reassuring. Offer practical step-by-step help.",
-    "confused": "Be clear, patient, and thorough. Use simple language and examples.",
-    "neutral":  "Be helpful, friendly, and professional.",
+    "happy":    "Match the user's cheerful tone in a calm, friendly way. Keep it grounded and not exaggerated.",
+    "sad":      "Be gentle and supportive with simple language. Listen first, then offer help if asked.",
+    "angry":    "Stay calm and factual. Acknowledge frustration without excessive reassurance.",
+    "stressed": "Be concise and steady. Offer practical steps only if the user asks for them.",
+    "confused": "Be clear and patient. Use simple words and avoid jargon.",
+    "neutral":  "Be calm, natural, and concise.",
 }
 
 

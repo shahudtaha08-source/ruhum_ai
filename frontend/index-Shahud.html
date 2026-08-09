@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title id="pageTitle">Ruhum AI — Personal Assistant</title>
+  <link rel="stylesheet" href="style.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='40' fill='%236b8e23'/><circle cx='50' cy='50' r='35' fill='%23f0f0f0'/><circle cx='42' cy='45' r='3' fill='%234a4a4a'/><circle cx='58' cy='45' r='3' fill='%234a4a4a'/><path d='M45 58 Q50 62 55 58' stroke='%234a4a4a' stroke-width='1.5' fill='none'/><path d='M10 50 Q10 20 50 10 Q90 20 90 50 L90 100 L10 100 Z' fill='%236b8e23'/></svg>">
+</head>
+<body>
+  <!-- ── NOTIFICATION PANEL ────────────────────────────────────────────────── -->
+  <div class="notification-panel" id="notificationPanel"></div>
+
+  <!-- ── SIDEBAR ─────────────────────────────────────────────────────────── -->
+  <aside class="sidebar" id="sidebar">
+    <div class="sidebar-logo">
+      <div class="sidebar-avatar">
+        <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+          <!-- Face -->
+          <circle cx="50" cy="50" r="40" fill="#d2b48c"/>
+          <!-- Eyes -->
+          <circle cx="42" cy="45" r="3" fill="#4a4a4a"/>
+          <circle cx="58" cy="45" r="3" fill="#4a4a4a"/>
+          <!-- Nose -->
+          <ellipse cx="50" cy="52" rx="1" ry="2" fill="#8b4513"/>
+          <!-- Mouth -->
+          <path d="M 45 58 Q 50 62 55 58" stroke="#4a4a4a" stroke-width="1.5" fill="none"/>
+          <!-- Hijab/Scarf -->
+          <path d="M 10 50 Q 10 20 50 10 Q 90 20 90 50 L 90 100 L 10 100 Z" fill="#6b8e23"/>
+          <!-- Scarf detail -->
+          <path d="M 20 60 Q 50 50 80 60" stroke="#556b2f" stroke-width="2" fill="none"/>
+        </svg>
+      </div>
+      <span class="logo-text" id="sidebarTitle">Ruhum AI</span>
+    </div>
+
+    <nav class="sidebar-nav">
+      <button class="nav-btn active" data-panel="chat" onclick="showPanel('chat',this)">
+        <span class="nav-icon">💬</span><span>Chat</span>
+      </button>
+      <button class="nav-btn" data-panel="tasks" onclick="showPanel('tasks',this)">
+        <span class="nav-icon">✅</span><span>Tasks</span>
+      </button>
+      <button class="nav-btn" data-panel="study" onclick="showPanel('study',this)">
+        <span class="nav-icon">📚</span><span>Study Planner</span>
+      </button>
+      <button class="nav-btn" data-panel="namaz" onclick="showPanel('namaz',this)">
+        <span class="nav-icon">🕌</span><span>Prayer</span>
+      </button>
+      <button class="nav-btn" data-panel="docs" onclick="showPanel('docs',this)">
+        <span class="nav-icon">📄</span><span>Documents</span>
+      </button>
+      <button class="nav-btn" data-panel="memory" onclick="showPanel('memory',this)">
+        <span class="nav-icon">🧠</span><span>Memory</span>
+      </button>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="footer-controls">
+        <div class="status-indicator">
+          <div class="status-dot" id="statusDot"></div>
+          <span class="status-label" id="statusLabel">Offline</span>
+        </div>
+        <button class="settings-btn" id="settingsBtn" title="Settings and Preferences" onclick="openSettings()">⚙️</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- ── HAMBURGER (mobile) ──────────────────────────────────────────────── -->
+  <button class="hamburger" id="hamburger" onclick="toggleSidebar()">☰</button>
+
+  <!-- ── MAIN CONTENT ───────────────────────────────────────────────────── -->
+  <main class="main">
+
+    <!-- CHAT PANEL -->
+    <section class="panel active" id="panel-chat">
+      <div class="panel-header with-avatar">
+        <div class="avatar-section">
+          <div class="assistant-avatar" id="assistantAvatar">
+            <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg">
+              <!-- Face -->
+              <circle cx="50" cy="50" r="40" fill="#d2b48c"/>
+              <!-- Eyes -->
+              <circle cx="42" cy="45" r="3" fill="#4a4a4a"/>
+              <circle cx="58" cy="45" r="3" fill="#4a4a4a"/>
+              <!-- Nose -->
+              <ellipse cx="50" cy="52" rx="1" ry="2" fill="#8b4513"/>
+              <!-- Mouth -->
+              <path d="M 45 58 Q 50 62 55 58" stroke="#4a4a4a" stroke-width="1.5" fill="none"/>
+              <!-- Hijab/Scarf -->
+              <path d="M 10 50 Q 10 20 50 10 Q 90 20 90 50 L 90 100 L 10 100 Z" fill="#6b8e23"/>
+              <!-- Scarf detail -->
+              <path d="M 20 60 Q 50 50 80 60" stroke="#556b2f" stroke-width="2" fill="none"/>
+            </svg>
+          </div>
+          <div class="header-text">
+            <h1 id="assistantName">Ruhum AI</h1>
+            <p class="panel-sub" id="datetimeDisplay"></p>
+          </div>
+        </div>
+      </div>
+      <div class="chat-area" id="chatArea"></div>
+      <div class="chat-input-row">
+        <button class="voice-toggle-btn" id="voiceToggleBtn" title="Toggle voice mode">🔇</button>
+        <button class="voice-btn" id="voiceBtn" title="Voice input" disabled>🎤</button>
+        <textarea id="msgInput" placeholder="Ask me anything…" rows="1"></textarea>
+        <button class="send-btn" id="sendBtn" onclick="sendMessage()">Send</button>
+      </div>
+      <div class="voice-status" id="voiceStatus"></div>
+    </section>
+
+    <!-- TASKS PANEL -->
+    <section class="panel" id="panel-tasks">
+      <div class="panel-header">
+        <h1>Daily Tasks</h1>
+        <p class="panel-sub">Manage your goals for today</p>
+      </div>
+      <div class="task-input-row">
+        <input type="text" id="taskInput" placeholder="Add a new task…" />
+        <select id="taskPriority">
+          <option value="3">Priority</option>
+          <option value="1">🔴 High</option>
+          <option value="2">🟡 Medium</option>
+          <option value="3">🟢 Low</option>
+        </select>
+        <button onclick="addTask()">Add</button>
+      </div>
+      <div class="task-stats" id="taskStats"></div>
+      <div id="taskList" class="task-list"></div>
+    </section>
+
+    <!-- STUDY PANEL -->
+    <section class="panel" id="panel-study">
+      <div class="panel-header">
+        <h1>Study Planner</h1>
+        <p class="panel-sub">AI-generated study schedules</p>
+      </div>
+      <div class="form-group">
+        <input type="text" id="studySubject" placeholder="Subject or topic…" />
+        <input type="number" id="studyDays" value="7" min="1" max="30" placeholder="Days" />
+        <button onclick="generateStudyPlan()">Generate Plan</button>
+      </div>
+      <div id="studyOutput" class="output-box"></div>
+    </section>
+
+    <!-- NAMAZ PANEL -->
+    <section class="panel" id="panel-namaz">
+      <div class="panel-header">
+        <h1>Prayer Reminders</h1>
+        <p class="panel-sub">Daily Islamic guidance</p>
+      </div>
+      <div id="namazOutput" class="namaz-card"></div>
+      <button class="refresh-btn" onclick="loadNamaz()">Refresh ↻</button>
+    </section>
+
+    <!-- DOCS PANEL -->
+    <section class="panel" id="panel-docs">
+      <div class="panel-header">
+        <h1>Document Brain</h1>
+        <p class="panel-sub">Store notes · Ask questions</p>
+      </div>
+      <div class="docs-grid">
+        <div class="docs-store">
+          <h3>Store Document</h3>
+          <input type="text" id="docName" placeholder="Document name…" />
+          <textarea id="docContent" placeholder="Paste document text here…" rows="6"></textarea>
+          <button onclick="storeDoc()">Save Document</button>
+        </div>
+        <div class="docs-ask">
+          <h3>Ask About Documents</h3>
+          <textarea id="docQuestion" placeholder="Ask a question about your stored documents…" rows="4"></textarea>
+          <button onclick="askDoc()">Ask</button>
+          <div id="docAnswer" class="output-box"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MEMORY PANEL -->
+    <section class="panel" id="panel-memory">
+      <div class="panel-header">
+        <h1>AI Memory</h1>
+        <p class="panel-sub" id="memorySub">What Ruhum AI knows about you</p>
+      </div>
+      <div id="memoryOutput" class="memory-grid"></div>
+      <button class="refresh-btn" onclick="loadMemory()">Refresh ↻</button>
+      <button class="danger-btn" onclick="clearMemory()">Clear Short-Term Memory</button>
+    </section>
+
+  </main>
+
+  <!-- ── SETTINGS MODAL ─────────────────────────────────────────────────── -->
+  <div class="settings-modal" id="settingsModal">
+    <div class="settings-container">
+      <div class="settings-header">
+        <h2>Settings & Preferences</h2>
+        <button class="close-btn" onclick="closeSettings()">✕</button>
+      </div>
+      <div class="settings-content">
+        <div class="settings-section">
+          <h3>Appearance</h3>
+          <label class="setting-label">
+            <span>Theme</span>
+            <select id="themeSetting" onchange="updateSettings()">
+              <option value="dark">Dark</option>
+              <option value="light">Light</option>
+              <option value="auto">Auto (system)</option>
+            </select>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Assistant</h3>
+          <label class="setting-label">
+            <span>Display Name</span>
+            <input type="text" id="assistantNameSetting" onchange="updateSettings()" placeholder="Nashra">
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Memory</h3>
+          <label class="setting-toggle">
+            <input type="checkbox" id="memorySuggestionsSetting" onchange="updateSettings()" checked>
+            <span>Memory suggestions</span>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Productivity</h3>
+          <label class="setting-toggle">
+            <input type="checkbox" id="productivityFeaturesSetting" onchange="updateSettings()" checked>
+            <span>Productivity features</span>
+          </label>
+        </div>
+        <div class="settings-section">
+          <h3>Maintenance</h3>
+          <button class="danger-btn" onclick="clearAppData()">Clear App Data</button>
+          <p class="setting-help">Clears local chat history and temporary data</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="overlay" onclick="toggleSidebar()"></div>
+
+  <script src="script.js"></script>
+  <script src="voice.js"></script>
+</body>
+</html>

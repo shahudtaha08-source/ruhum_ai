@@ -1,0 +1,32 @@
+[
+  {
+    "timestamp": "2026-05-31T22:06:51.957140",
+    "user": "hello",
+    "ai": "Hey! Kya aap apni energy better banane mein madad chahte ho?"
+  },
+  {
+    "timestamp": "2026-05-31T22:08:36.994805",
+    "user": "I like coding",
+    "ai": "Amazing. Kya aap coding ke bare mein aur share karna chahenge?"
+  },
+  {
+    "timestamp": "2026-05-31T22:08:40.992691",
+    "user": "I like coding",
+    "ai": "Very nice. Do you want to explore more related preferences?"
+  },
+  {
+    "timestamp": "2026-05-31T22:08:47.285777",
+    "user": "I like coding",
+    "ai": "Interesting! coding ke baare mein aapko sabse zyada kya pasand hai?"
+  },
+  {
+    "timestamp": "2026-05-31T22:08:50.370949",
+    "user": "I like coding",
+    "ai": "Great. How does coding fit into your day?"
+  },
+  {
+    "timestamp": "2026-05-31T22:09:10.467515",
+    "user": "I love tea",
+    "ai": "That sounds great. Kya aap mujhe bataenge kab se aapko tea pasand hai?"
+  }
+]

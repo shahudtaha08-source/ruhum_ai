@@ -100,6 +100,10 @@ class StabilityManager:
 
         return sizes
 
+    def get_uptime(self) -> float:
+        """Return the current uptime in hours."""
+        return (time.time() - self.uptime_start) / 3600.0
+
     def should_cleanup(self) -> bool:
         """Check if cleanup should run based on interval."""
         elapsed_hours = (time.time() - self.last_cleanup) / 3600
